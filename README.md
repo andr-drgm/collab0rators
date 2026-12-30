@@ -1,180 +1,57 @@
-# Collaborator
+# Collaborators
 
-Transform your GitHub work into on-chain rewards and reputation. Earn NFT badges and SOL tokens for your real contributions on GitHub.
+Collaborators connects GitHub issues to bounties. Contributors submit a pull request in the dashboard. When GitHub reports a qualifying merge, the app credits the contributor's account.
 
-## 🚀 What We've Built
+## Submit a solution
 
-Collaborators is a Web3 platform that automatically converts your GitHub activity into verifiable on-chain achievements. Every meaningful contribution mints NFT badges and earns SOL tokens, helping you build your on-chain reputation while getting rewarded for open-source collaboration.
+1. Sign in through Privy with the GitHub account that will author the pull request.
+2. Pick an active bounty posted by someone else. Check the repository owner, repository name and issue number.
+3. Open your pull request against that repository. Explain the change and how to verify it. Reference the issue in the PR description.
+4. **Before the merge**, choose **Submit Solution** on the bounty card. Paste the upstream pull request URL, for example `https://github.com/owner/project/pull/42`. Double-check it before sending. Each user gets one submission per bounty.
+5. Look for “Solution submitted successfully!” and keep the PR link. The submission starts as `PENDING`.
 
-## ✨ Key Features
+A GitHub issue comment alone does not create a submission. The [submission route](src/app/api/bounties/submissions/route.ts) reads the PR number from the URL and checks the repository. The [merge handler](src/app/api/github/webhook/route.ts) checks the PR author later.
 
-- **GitHub Integration**: Seamlessly connect your GitHub account to track contributions
-- **Automatic Rewards**: Earn SOL tokens for commits, pull requests, reviews, and issue resolution
-- **NFT Badges**: Unique digital credentials minted for your achievements
-- **On-Chain Reputation**: Verifiable proof of your contributions stored on Solana blockchain
-- **Real-Time Tracking**: Monitor your contribution activity with GitHub-style heatmaps
-- **Secure Wallet Integration**: Support for Phantom, Solflare, and other Solana wallets
+### What counts as payment?
 
-## 🎯 How It Works
+The merge handler increments `User.unclaimedTokens` by the bounty amount. The [account endpoint](src/app/api/user/me/route.ts) exposes that balance. A credit in this database is separate from a wallet transfer. Confirm settlement terms with the maintainer before starting paid work.
 
-1. **Connect GitHub**: Log in with your GitHub account
-2. **Link Wallet**: Connect your Solana wallet (Phantom, Solflare, etc.)
-3. **Start Contributing**: Continue your normal GitHub workflow
-4. **Get Rewarded**: Earn tokens and NFT badges automatically
+## Run locally
 
-## 🛠️ Technical Stack
+Use Node.js 22, pnpm 9, a development PostgreSQL database and a Privy app configured for GitHub login. See the [package scripts](package.json), [Prisma schema](prisma/schema.prisma) and [login provider](src/app/PrivyProviders.tsx).
 
-- **Frontend**: Next.js 14, React, TypeScript
-- **Styling**: Tailwind CSS with custom design system
-- **Blockchain**: Solana blockchain integration
-- **Authentication**: NextAuth.js with GitHub OAuth
-- **Database**: Prisma with PostgreSQL
-- **Deployment**: Vercel-ready configuration
+Create a local `.env` in the repository root. Replace these example values and keep the file out of version control.
 
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Node.js 18+ and pnpm
-- Solana wallet (Phantom, Solflare, etc.)
-- GitHub account
-- Some SOL for transaction fees
-
-### Development Setup
-
-This project uses Git hooks to ensure code quality. When you clone the repository, the following will be automatically set up:
-
-- **Pre-commit hooks**: Automatically runs `pnpm lint` before each commit
-- **Code formatting**: Ensures consistent code style across the project
-
-The hooks are managed by Husky and will be installed automatically when you run `pnpm install`.
-
-### Installation
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/yourusername/the-collaborator.git
-cd the-collaborator
+```dotenv
+DATABASE_URL=postgresql://user:password@localhost:5432/collaborators_dev
+NEXT_PUBLIC_PRIVY_APP_ID=your_app_id
+PRIVY_APP_SECRET=your_server_secret
+GITHUB_WEBHOOK_SECRET=your_development_webhook_secret
 ```
 
-2. Install dependencies:
+Set a server-side `GITHUB_TOKEN` for authenticated issue search, labels and issue details. The [commits route](src/app/api/github/commits/route.ts) can use `GITHUB_ACCESS_TOKEN` if the linked GitHub account does not supply an access token. Keep credentials out of variables prefixed with `NEXT_PUBLIC_`.
 
-```bash
-pnpm install
-```
-
-3. Set up environment variables:
-
-```bash
-cp .env.example .env.local
-```
-
-4. Configure your environment variables:
-
-```env
-# GitHub OAuth
-GITHUB_ID=your_github_client_id
-GITHUB_SECRET=your_github_client_secret
-
-# NextAuth
-NEXTAUTH_SECRET=your_nextauth_secret
-NEXTAUTH_URL=http://localhost:3000
-
-# Solana
-REACT_APP_MINT_AUTHORITY_SECRET_KEY=your_mint_authority_key
-```
-
-5. Run the development server:
-
-```bash
+```sh
+pnpm install --frozen-lockfile
+pnpm exec prisma generate
+pnpm exec prisma migrate deploy
 pnpm dev
 ```
 
-6. Open [http://localhost:3000](http://localhost:3000) in your browser
+Use a dedicated development database. The migration command applies pending migrations to the database in `DATABASE_URL`. Open [localhost:3000](http://localhost:3000), sign in and visit [the dashboard](http://localhost:3000/dashboard).
 
-## 🔧 Configuration
+## Verify a merge in a test repository
 
-### GitHub OAuth Setup
+Configure a GitHub webhook with a reachable HTTPS URL ending in `/api/github/webhook`, JSON payloads, and the same secret as the server. Subscribe to issues and pull requests. Inspect delivery status in GitHub and the resulting records in the development database with `pnpm exec prisma studio`.
 
-1. Go to GitHub Developer Settings
-2. Create a new OAuth App
-3. Set the callback URL to `http://localhost:3000/api/auth/callback/github`
-4. Copy the Client ID and Client Secret to your `.env.local`
+Start with an active test bounty and a pending submission from a second account. Record that user's starting balance. Use the following checks with a test repository and test data only.
 
-### Solana Configuration
+| GitHub delivery | Expected result |
+| --- | --- |
+| Signed ping | The endpoint acknowledges the delivery. |
+| PR closed without merging | No credit. |
+| Issue closes before the matching merge event | An active bounty can become `CANCELLED`. The matching merge can still solve it. |
+| Merged PR with matching repository, PR number and author | Bounty becomes `SOLVED`, submission becomes `APPROVED` and verified, and the balance increases by the bounty amount. |
+| Redelivery of that merge | No second credit. |
 
-1. Set up a Solana wallet with some SOL
-2. Configure your mint authority for token distribution
-3. Update the mint address in the dashboard component
-
-## 📱 User Experience Improvements
-
-### For Newcomers
-
-- **Clear Value Proposition**: "Transform GitHub work into on-chain rewards and reputation"
-- **Key Terms Explained**: Hover tooltips for SOL tokens, NFT badges, and on-chain reputation
-- **Simple Steps**: 3-step onboarding process clearly explained
-- **Visual Flowchart**: Step-by-step process visualization
-
-### For Web3 Developers
-
-- **Advanced Features**: Detailed contribution tracking and analytics
-- **Technical Details**: Comprehensive dashboard with GitHub-style heatmaps
-- **Wallet Integration**: Seamless Solana wallet connection
-- **Real-Time Updates**: Live contribution tracking and reward calculation
-
-### Trust & Security
-
-- **Security Information**: Clear explanations of data privacy and wallet security
-- **FAQ Section**: Common questions about tracking, rewards, and supported wallets
-- **Help Tooltips**: Contextual assistance throughout the platform
-- **Onboarding Guidance**: Step-by-step help for wallet setup
-
-## 🎨 Design System
-
-- **Color Palette**: Cyan to teal gradients with dark theme
-- **Typography**: Geist Sans and Geist Mono fonts
-- **Components**: Consistent card designs with hover effects
-- **Responsive**: Mobile-first design with desktop optimizations
-- **Accessibility**: High contrast ratios and keyboard navigation
-
-## 🔮 Coming Soon
-
-- **Team Leaderboards**: Compete with your team and climb the ranks
-- **Exclusive NFT Tiers**: Rare collectibles for top contributors
-- **API Access**: Integrate rewards into your own applications
-- **Multi-Chain Support**: Expand beyond Solana to other blockchains
-
-## 🤝 Contributing
-
-We welcome contributions! Please see our contributing guidelines for details on:
-
-- Code style and standards
-- Testing requirements
-- Pull request process
-- Community guidelines
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🆘 Support
-
-- **Documentation**: Check this README and inline help tooltips
-- **Issues**: Report bugs or feature requests via GitHub Issues
-- **Discussions**: Join community discussions for help and ideas
-- **Email**: Contact the team directly for urgent matters
-
-## 🌟 Acknowledgments
-
-- Solana Foundation for blockchain infrastructure
-- GitHub for developer platform integration
-- Next.js team for the amazing framework
-- Our community of contributors and testers
-
----
-
-**Collaborators** - Building the future of developer collaboration and rewards.
-
-_Transform your contributions. Build your reputation. Get rewarded._
+If a delivery returns 401, check the [signature verifier](src/lib/github-webhook.ts) and the webhook secret on both sides. If delivery succeeds but the PR stays pending, compare the repository, PR number and author login with the saved submission. A successful HTTP response alone does not show that a submission matched.
